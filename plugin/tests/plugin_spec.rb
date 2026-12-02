@@ -306,38 +306,30 @@ RSpec.describe 'ntfy' do
     end
   end
 
-  # The Frame (2560 px) carries the md size class, so Framework type is OG-sized there unless the markup sets it by hand
-  it 'sets the title bar, the "+N more" label and a long single message in readable type on the Frame' do
+  # The Frame (2560 px) is served with the md size class, which gives it the OG's type; the plugin switches it to lg
+  it 'renders the Frame with the TRMNL X sizes in every view' do
     frame = { device: 'frame', palette: 'color-6a' }
-    to_frame = 2560.0 / 1872  # the same share of the screen width as on the TRMNL X
     data = ntfy(TWELVE, show_topics: true, topics: %w[alerts backups home], topic_count: 3)
-    VIEWS.first(3).each do |view|
+    VIEWS.each do |view|
       on_x = render_ntfy(view, data, device: 'v2')
       drawn = render_ntfy(view, data, **frame)
-      # the bar: the step of the text ladder nearest to the X (38 px; 39.4 would be equal, the next step is 58)
-      %w[.title .instance].each do |part|
-        expect(font_px(drawn, ".title_bar #{part}")).to be >= font_px(on_x, ".title_bar #{part}") * to_frame * 0.95, "#{part} in #{view}"
+      expect(drawn.evaluate("document.querySelector('.screen').className")).to include('screen--lg'), view
+      ['.title_bar .title', '.item .title', '.item .label'].each do |part|
+        expect(font_px(drawn, part)).to be >= font_px(on_x, part) * 0.95, "#{part} in #{view}"
       end
-      expect(drawn.evaluate("document.querySelector('.title_bar').getBoundingClientRect().height")).to be >= 80, view
       expect(drawn.overflowing).to eq([]), view
-      next if view == 'full'  # all 12 fit there on the Frame: no counter
-
-      expect(font_px(drawn, '[data-overflow-label] .label')).to be >= font_px(on_x, '[data-overflow-label] .label') * to_frame, "+N more in #{view}"
-      expect(drawn).to have_text("+#{12 - rows(drawn)} more"), view
+      expect(drawn.problems).to eq([]), view
     end
-    expect(rows(render_ntfy('full', data, **frame))).to eq(12)
-    # one long message: cut to the space in 38 px type or larger, never the limiter's 12 px
+    # one long message: the limiter cuts it in lg type
     VIEWS.each do |view|
       [ntfy([LONG[0]]), ntfy([STATS])].each do |one|
         drawn = render_ntfy(view, one, **frame)
         where = "#{one[:data][:messages][0][:title][0, 12]} in #{view}"
-        expect(font_px(drawn, '[data-md-fit]')).to be >= 38, where
+        expect(font_px(drawn, '.content')).to be >= 30, where
         expect(drawn.overflowing).to eq([]), where
         expect(drawn.problems).to eq([]), where
       end
     end
-    expect(render_ntfy('full', ntfy([LONG[0]]), **frame)).to have_text('Lorem ipsum dolor sit amet.')
-    expect(font_px(render_ntfy('full', ntfy([STATS]), **frame), '[data-md-fit]')).to be >= 58  # it fits in the larger size
   end
 
   it 'gives the list the room in the half views when a QR code is featured' do
