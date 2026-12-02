@@ -117,7 +117,7 @@ for (const [values, fragment] of [
   });
 }
 
-for (const [status, code] of [[401, 'AUTH_FAILED'], [403, 'AUTH_FAILED'], [404, 'NOT_FOUND'], [429, 'RATE_LIMITED'], [500, 'HTTP_500'], [302, 'HTTP_302']]) {
+for (const [status, code] of [[401, 'AUTH_FAILED'], [403, 'AUTH_FAILED'], [404, 'NOT_FOUND'], [429, 'RATE_LIMITED'], [500, 'HTTP_500'], [302, 'REDIRECT'], [301, 'REDIRECT']]) {
   test(`http ${status}`, async () => {
     fakeNtfy({ status });
     const data = await run({ access_token: SECRET });
@@ -264,7 +264,7 @@ test('saved fixture of real edge cases', async () => {
   fakeNtfy({ body });
   const data = await run({ topics: 'test', expiry_hours: '0', max_messages: '20', show_emoji: 'false' }); // titles without tag emoji
   const every = t.parse(body, t.settings({ topics: 'test', expiry_hours: '0', show_emoji: 'false' }), now());
-  const withEmoji = t.parse(body, t.settings({ topics: 'test', expiry_hours: '0' }), now());
+  const withEmoji = t.parse(body, t.settings({ topics: 'test', expiry_hours: '0', show_emoji: 'true' }), now());
   assert.ok(withEmoji.some((m) => m.title.startsWith('\u{1f6a8}') || m.title.startsWith('\u26a0')), 'tag emoji in front of a title');
   const byTitle = Object.fromEntries(every.map((m) => [m.title, m]));
   const shown = Object.fromEntries(data.messages.map((m) => [m.title, m]));
@@ -281,19 +281,67 @@ test('saved fixture of real edge cases', async () => {
   assert.ok(JSON.stringify(data).length < 90 * 1024);
 });
 
-test('emoji kept by default; tags that name an emoji go in front of the title', async () => {
+test('Show Emoji: off by default; on keeps emoji and puts tags that name one in front of the title', async () => {
   fakeNtfy({ events: [
     ev(1, { title: 'Disk full', text: 'Rocket \u{1f680} and fire \u{1f525}', tags: ['warning', 'backup', 'rotating_light'] }),
     ev(2, { text: '\u{1f44d}', tags: ['tada'], ago: 90 }),
     ev(3, { title: 'Plain', text: 'x', tags: ['backup', 'server'], ago: 100 }),
   ] });
-  const [a, b, c] = (await run()).messages;
+  const [a, b, c] = (await run({ show_emoji: 'true' })).messages;
   assert.equal(a.title, '\u26a0\ufe0f\u{1f6a8} Disk full');
   assert.equal(a.text, 'Rocket \u{1f680} and fire \u{1f525}');
   assert.equal(b.title, '\u{1f389} \u{1f44d}');
   assert.equal(c.title, 'Plain');
   assert.ok(!('tag_emoji' in a));
   fakeNtfy({ events: [ev(1, { title: 'Disk full', text: 'Rocket \u{1f680}', tags: ['warning'] })] });
-  const off = (await run({ show_emoji: 'false' })).messages[0];
-  assert.deepEqual([off.title, off.text], ['Disk full', 'Rocket']);
+  for (const values of [{}, { show_emoji: 'false' }]) {
+    const off = (await run(values)).messages[0];
+    assert.deepEqual([off.title, off.text], ['Disk full', 'Rocket']);
+  }
+});
+
+test('redirect: says to use https for an http:// address', async () => {
+  fakeNtfy({ status: 301 });
+  assert.match((await run({ server_url: 'http://ntfy.example.com' })).message, /https:\/\//);
+});
+
+test('server address: one spelling (lower-case host, no fragment), matched to subscriptions', async () => {
+  assert.equal(t.settings({ topics: 'a', server_url: 'HTTPS://NTFY.Example.com:443/' }).url, 'https://ntfy.example.com');
+  assert.throws(() => t.settings({ topics: 'a', server_url: 'https://ntfy.example.com/#x' }), /server address/);
+  const account = { subscriptions: [{ base_url: 'https://NTFY.example.com/', topic: 'alerts' }, { base_url: 'not a url', topic: 'x' }] };
+  fakeNtfy({ events: [ev(1)], account });
+  const data = await run({ use_subscriptions: 'true', server_url: 'https://ntfy.EXAMPLE.com', access_token: SECRET, show_topics: 'true' });
+  assert.deepEqual(data.topics, ['alerts']);
+});
+
+test('Markdown never keeps an image: inline, reference or with escaped brackets', async () => {
+  const text = '![a](https://t.example/1.png) ![b][r] ![c\\]d](https://t.example/2.png)\n\n[r]: https://t.example/3.png';
+  fakeNtfy({ events: [ev(1, { title: 'x', text, content_type: 'text/markdown' })] });
+  const m = (await run()).messages[0];
+  assert.ok(m.markdown && !m.markdown.includes('!['), m.markdown);
+});
+
+// A server that answers only when told (or never): the run must end inside TRMNL's 5 s
+function slowNtfy(delays) {
+  global.fetch = (url, opts = {}) => new Promise((resolve, reject) => {
+    const kind = opts.method === 'HEAD' ? 'head' : url.endsWith('/v1/account') ? 'account' : 'poll';
+    const body = kind === 'account' ? JSON.stringify({ subscriptions: [{ topic: 'alerts' }] })
+      : JSON.stringify(ev(1, { attachment: { name: 'a.jpg', type: 'image/jpeg', url: 'https://ntfy.sh/file/a.jpg' } })) + '\n';
+    const timer = delays[kind] === undefined ? null
+      : setTimeout(() => resolve({ status: 200, headers: new Map([['content-type', 'image/jpeg'], ['content-length', '1000']]), text: async () => body }), delays[kind]);
+    opts.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(opts.signal.reason); });
+  });
+}
+
+test('deadline: account, poll and image checks together stay under 4.5 s', async () => {
+  slowNtfy({ account: 1500, poll: 2300 }); // image checks never answer
+  let started = Date.now();
+  const data = await run({ use_subscriptions: 'true', access_token: SECRET, show_images: 'true' });
+  assert.ok(Date.now() - started < 4500, `took ${Date.now() - started} ms`);
+  assert.ok(data.success);
+  assert.equal(data.messages[0].image, '');
+  slowNtfy({ account: 10 }); // the poll never answers
+  started = Date.now();
+  assert.equal((await run({ use_subscriptions: 'true', access_token: SECRET })).code, 'TIMEOUT');
+  assert.ok(Date.now() - started < 4500, `took ${Date.now() - started} ms`);
 });

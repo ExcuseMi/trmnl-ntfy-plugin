@@ -17,14 +17,21 @@ custom_fields:
 - keyname: author_bio
   field_type: author_bio
   name: About This Plugin
-  description: 'Show recent <a href="https://ntfy.sh">ntfy</a> notifications on your TRMNL: from ntfy.sh or your own server, one topic or several. Urgent and high priority messages stay on top.<br /><br />The plugin reads your topics inside TRMNL: a token or password only goes from TRMNL to your ntfy server, there is no other server.'
+  description: 'Show recent <a href="https://ntfy.sh">ntfy</a> notifications on your TRMNL: from ntfy.sh or your own server, one topic or several. Urgent and high priority messages stay on top.<br /><br />The plugin reads your topics inside TRMNL: an access token only goes from TRMNL to your ntfy server, there is no other server.'
   github_url: https://github.com/ExcuseMi/trmnl-ntfy-plugin
+  category: productivity,personal
 - keyname: server_url
   field_type: url
   name: Server Address
   description: Your ntfy server. Leave empty for ntfy.sh.
   placeholder: https://ntfy.sh
   optional: true
+- keyname: access_token
+  field_type: password
+  name: Access Token
+  description: For protected topics, and for using the topics your account subscribes to. An ntfy access token (starts with tk_).
+  optional: true
+  help_text: In the web app under Account, Access tokens (also on ntfy.sh with a free account), or <code>ntfy token add</code> on your own server. Use a user with read access only.
 - keyname: use_subscriptions
   field_type: boolean
   name: All My Subscribed Topics
@@ -66,9 +73,9 @@ custom_fields:
   field_type: boolean
   name: Show Emoji
   description: Show emoji in messages, and tags such as warning or tada as emoji in front of the title, as the ntfy apps do.
-  default: 'true'
+  default: 'false'
   optional: true
-  help_text: Turn off if your screen shows empty boxes instead of emoji.
+  help_text: Off by default. Black and white screens draw emoji as small grey shapes; they read best on colour screens.
 - keyname: show_images
   field_type: boolean
   name: Show Images
@@ -76,12 +83,6 @@ custom_fields:
   default: true
   optional: true
   help_text: Attachments on ntfy.sh expire after a few hours; an expired one is not shown.
-- keyname: access_token
-  field_type: password
-  name: Access Token
-  description: For protected topics, and for using the topics your account subscribes to. An ntfy access token (starts with tk_).
-  optional: true
-  help_text: In the web app under Account, Access tokens (also on ntfy.sh with a free account), or <code>ntfy token add</code> on your own server. Use a user with read access only.
 - keyname: min_priority
   field_type: select
   name: Minimum Priority
@@ -120,6 +121,6 @@ custom_fields:
   options:
   - 24-hour (14:30): 24h
   - 12-hour with AM/PM (2:30 PM): 12h
-name: Ntfy Notifications
+name: ntfy Notifications
 description: Your latest ntfy notifications
 refresh_interval: 15

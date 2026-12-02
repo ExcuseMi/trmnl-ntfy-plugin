@@ -91,7 +91,7 @@ RSpec.describe 'ntfy' do
     it "shows an error in #{view}" do
       error = { data: { success: false, state: 'error', code: 'AUTH_FAILED', error: 'Auth Failed', message: 'Access denied.' } }
       screen = render_ntfy(view, error)
-      expect(screen).to have_css('.label--error', text: 'Auth Failed')
+      expect(screen).to have_css('.title', text: 'Auth Failed')
       expect(screen).to have_no_overflow
     end
   end
@@ -185,6 +185,21 @@ RSpec.describe 'ntfy' do
     expect(screen).to have_css('strong', text: 'Disk')
     expect(screen).to have_css('li', text: 'one')
     expect(screen).to have_text('<b>x</b>')
+  end
+
+  # transform.js already drops Markdown images; this is the template's own guard for any that get through
+  it 'never loads a picture from Markdown' do
+    md = note('Deploy', 'x', markdown: "![a](https://tracker.example/1.png) ![b][r]\n\n[r]: https://tracker.example/2.png")
+    %w[full quadrant].each do |view|
+      screen = render_ntfy(view, ntfy([md]))
+      expect(screen.evaluate("document.querySelectorAll('img[src*=\"tracker\"]').length")).to eq(0), view
+    end
+  end
+
+  it 'keeps the line breaks of a single message single' do
+    one = note('Stats', "Messages:\n- one\n- two\n- three\n- four")
+    screen = render_ntfy('half_horizontal', ntfy([one]))
+    expect(screen).to have_text('- four')
   end
 
   it 'keeps Markdown in list rows and cuts them to their lines' do

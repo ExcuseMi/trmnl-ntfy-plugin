@@ -65,7 +65,7 @@ colour screens (6-colour, BWRY) print red and yellow ink, grey screens get solid
 {% comment %} Markdown (content_type text/markdown) is escaped first, so raw HTML stays text. The framework's data-clamp keeps
 only innerText (plugins.js clampElementToLines), so Markdown rows carry data-md-lines and the "rich_clamp" script trims them
 with their markup; a message shown alone uses the content limiter, which keeps markup too {% endcomment %}
-{% template body %}{% if rich and m.markdown != blank %}{{ m.markdown | escape | markdown_to_html }}{% else %}{{ m.text | escape | newline_to_br }}{% endif %}{% endtemplate %}
+{% template body %}{% if rich and m.markdown != blank %}{{ m.markdown | escape | markdown_to_html | replace: "<img", "&lt;img" }}{% else %}{{ m.text | escape | newline_to_br | strip_newlines }}{% endif %}{% endtemplate %}
 
 {% comment %} Cuts each [data-md-lines] block to that many lines (data-md-lines-lg on lg screens) and keeps its markup:
 a binary search on the character count, "..." at the cut, elements left empty removed. Runs on DOMContentLoaded and again
@@ -238,12 +238,14 @@ grey text only on 16-grey screens, where grey is a solid tone (elsewhere it is a
 
 {% comment %} Known TRMNL bug: the Frame is served as a 2560 x 1440 screen at pixel ratio 1 with the md size class, so every
 Framework size (type, title bar, icons, gaps) is the OG's on a screen three times as wide. The X is a 1040 x 780 screen
-drawn at 1.8. This draws the Frame the same way, 1280 x 720 at 2 with the lg size class, before the Framework's scripts
+drawn at 1.8. While that lasts, this draws the Frame the same way, 1280 x 720 at 2 with the lg size class, before the Framework's scripts
 measure anything {% endcomment %}
 {% template frame_lg %}
 {% if trmnl.device.model == "frame" %}<script>(function () {
   var s = document.currentScript && document.currentScript.closest('.screen');
-  if (!s || s.getAttribute('data-ntfy-frame')) return;
+  // only while the bug lasts: a Frame served with lg, or at a pixel ratio, is left alone
+  if (!s || s.getAttribute('data-ntfy-frame') || !s.classList.contains('screen--md')) return;
+  if (parseFloat(window.getComputedStyle(s).getPropertyValue('--pixel-ratio') || '1') !== 1) return;
   s.setAttribute('data-ntfy-frame', '1');
   s.classList.remove('screen--md'); s.classList.add('screen--lg');
   [['--screen-w', '1280px'], ['--screen-h', '720px'], ['--pixel-ratio', '2'], ['--dither-pixel-ratio', '2']].forEach(function (v) { s.style.setProperty(v[0], v[1]); });
@@ -260,7 +262,7 @@ measure anything {% endcomment %}
   {% if data.success == false %}
   <div class="flex flex--col flex--center text-center px--4 w--full h--full {{ gap | strip }}">
     {% render "icon": p:5, box:box %}
-    <span class="label label--large label--error">{{ data.error | default: "Error" | escape }}</span>
+    <span class="title lg:title--xlarge">{{ data.error | default: "Error" | escape }}</span>
     <div class="description lg:description--xlarge">{{ data.message | escape }}</div>
   </div>
   {% elsif data.messages == empty or data.messages == nil %}
@@ -297,7 +299,7 @@ measure anything {% endcomment %}
     {% if fi >= 0 %}
       {% if first.image != blank %}
         {% comment %} at its own size, at most the space; on the Frame it fills the space, a phone picture is small on 2560 px {% endcomment %}
-        {% capture visual %}<img class="image image-dither image--contain w--auto h--auto w--max-full h--max-full" src="{{ first.image | escape }}" alt="">{% endcapture %}
+        {% capture visual %}<img class="image image-dither image--contain w--full h--full" src="{{ first.image | escape }}" alt="">{% endcapture %}
       {% else %}
         {% capture visual %}<img class="image image--contain w--full h--full" src="data:image/svg+xml;base64,{{ first.link | qr_code: 11, "m" | base64_encode }}" alt="">{% endcapture %}
       {% endif %}
@@ -336,7 +338,7 @@ measure anything {% endcomment %}
               <span class="{{ mcls | strip }} shrink-0">{% render "when": m:first, trmnl:trmnl %}</span>
               {% if first.repeats > 1 %}<span class="{{ mcls | strip }} label--inverted shrink-0">{{ first.repeats }}x</span>{% endif %}
             </div>
-            {% if first.text != blank and view != 4 %}<div class="{{ dcls | strip }} text--left w--full" data-clamp="{{ feat_lines }}">{{ first.text | escape | newline_to_br }}</div>{% endif %}
+            {% if first.text != blank and view != 4 %}<div class="{{ dcls | strip }} text--left w--full" data-clamp="{{ feat_lines }}">{{ first.text | escape | newline_to_br | strip_newlines }}</div>{% endif %}
           </div>
           <div class="flex flex--center {{ fvis }}">{{ visual }}</div>
         </div>

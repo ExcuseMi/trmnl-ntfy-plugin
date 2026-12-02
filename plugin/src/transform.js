@@ -50,14 +50,16 @@ function settings(values) {
     hours: toInt(values.expiry_hours, 24, 0, 24 * 30), // 0: no limit, all the server still keeps
     max: toInt(values.max_messages, 6, 1, MAX_MESSAGES),
     showTopics: truthy(values.show_topics),
-    emoji: !['no', 'false', '0', 'off'].includes(String(values.show_emoji ?? true).toLowerCase()),
+    emoji: truthy(values.show_emoji),
     hideRead: truthy(values.hide_read),
     images: !['no', 'false', '0', 'off'].includes(String(values.show_images ?? true).toLowerCase()),
   };
   if (!parts || !['http:', 'https:'].includes(parts.protocol) || !parts.hostname || parts.username || parts.password ||
-      parts.search) {
+      parts.search || parts.hash) {
     throw new NtfyError('INVALID', 'The server address must look like https://ntfy.example.com and contain no login.');
   }
+  // one spelling of the address (lower-case host, no default port), so it matches the subscriptions' base_url
+  s.url = (parts.origin + parts.pathname).replace(/\/+$/, '');
   if (s.fromAccount) {
     s.topics = []; // filled from the account; entered topics are ignored
     if (!s.token) throw new NtfyError('INVALID', 'Enter an access token to use the topics your account subscribes to.');
@@ -97,6 +99,17 @@ async function get(s, path, accept, ms) {
   }
 }
 
+// A subscription's base_url spelled as settings() spells the server address; null when absent or not a URL
+function normalBase(value) {
+  if (!value) return null;
+  try {
+    const u = new URL(String(value));
+    return (u.origin + u.pathname).replace(/\/+$/, '');
+  } catch (_) {
+    return '';
+  }
+}
+
 // The topics the account subscribes to on this server (GET /v1/account, synced from the web app).
 // Only the topic names are kept: the answer also lists the account's tokens, which are dropped at once.
 async function accountTopics(s, ms) {
@@ -111,7 +124,7 @@ async function accountTopics(s, ms) {
   const subs = account && typeof account === 'object' && Array.isArray(account.subscriptions) ? account.subscriptions : [];
   for (const sub of subs) {
     if (!sub || typeof sub !== 'object') continue;
-    const base = String(sub.base_url || s.url).replace(/\/+$/, '');
+    const base = normalBase(sub.base_url) ?? s.url;
     const topic = String(sub.topic || '');
     if (base === s.url && TOPIC_RE.test(topic) && !topics.includes(topic)) topics.push(topic);
   }
@@ -161,10 +174,12 @@ function plain(text, keep = false) {
   return noEmoji(t, keep).split('\n').map((l) => l.trim()).join('\n');
 }
 
-// Markdown the screen may render: no images (they would load from the web), headings as bold lines.
-// The template escapes it before markdown_to_html, so raw HTML stays text.
+// Markdown the screen may render: no images (they would load from the web, and tell the sender when the screen
+// refreshed), headings as bold lines. Any "![" left after the inline images (reference images, escaped brackets) loses
+// its "!", so it can only become a link. The template escapes it before markdown_to_html, so raw HTML stays text,
+// and it turns any <img> that still gets through into text
 function markdown(text, keep = false) {
-  return noEmoji(text.replace(MD_IMAGE, '$1').replace(MD_HEADING, '**$1**'), keep);
+  return noEmoji(text.replace(MD_IMAGE, '$1').replace(/!\[/g, '[').replace(MD_HEADING, '**$1**'), keep);
 }
 
 function cut(text, limit) {
@@ -390,6 +405,11 @@ async function run(input) {
   } else if (code === 'HTTP_429') {
     code = 'RATE_LIMITED';
     text = 'The ntfy server asks to slow down. Try a longer refresh interval.';
+  } else if (/^HTTP_3\d\d$/.test(code)) {
+    code = 'REDIRECT';
+    text = /^\s*http:\/\//i.test(String(values.server_url || ''))
+      ? 'The server redirects elsewhere. Use its https:// address.'
+      : 'The server redirects elsewhere. Enter the address it redirects to.';
   } else if (code.startsWith('HTTP_')) {
     text = `The ntfy server answered with an error (${code.slice(5)}).`;
   }
