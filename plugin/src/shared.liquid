@@ -121,14 +121,29 @@ after the framework's terminalize pass (event trmnl:terminalize:stats), which se
     }
     cut(el, html, lo);
   }
+  // returns whether any row changed
   function run() {
-    host.querySelectorAll('[data-md-lines]').forEach(clamp);
+    var changed = false;
+    host.querySelectorAll('[data-md-lines]').forEach(function (el) {
+      var before = el.innerHTML;
+      clamp(el);
+      if (el.innerHTML !== before) changed = true;
+    });
+    return changed;
   }
-  function runAfterFonts() {
+  // The Framework's pass (Overflow engine) runs on window load. Trim at DOMContentLoaded, which always comes first, so it
+  // measures trimmed rows; trim again once the fonts are in, and if that changed a row after its pass, let it run again
+  var refits = 0;
+  function afterFonts() {
+    if (run() && window.TRMNL_PLUGINS_READY && typeof window.terminalize === 'function' && refits++ < 1) window.terminalize();
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    run();
+    if (document.fonts && document.fonts.ready) { document.fonts.ready.then(afterFonts).catch(afterFonts); } else { afterFonts(); }
+  });
+  window.addEventListener('trmnl:terminalize:stats', function () {
     if (document.fonts && document.fonts.ready) { document.fonts.ready.then(run).catch(run); } else { run(); }
-  }
-  document.addEventListener('DOMContentLoaded', runAfterFonts);
-  window.addEventListener('trmnl:terminalize:stats', runAfterFonts);
+  });
 })();
 </script>
 {% endtemplate %}

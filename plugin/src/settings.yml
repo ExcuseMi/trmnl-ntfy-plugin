@@ -121,6 +121,6 @@ custom_fields:
   options:
   - 24-hour (14:30): 24h
   - 12-hour with AM/PM (2:30 PM): 12h
-name: ntfy Notifications
+name: Ntfy Notifications
 description: Your latest ntfy notifications
 refresh_interval: 15
