@@ -1,0 +1,125 @@
+---
+strategy: polling
+no_screen_padding: 'no'
+dark_mode: 'no'
+static_data: "{}"
+polling_verb: get
+framework_version: latest
+serverless_language: node
+refresh_interval_floor:
+polling_url:
+polling_headers:
+polling_body:
+id: 558316
+oauth_enabled: 'false'
+oauth_pkce_enabled: 'no'
+custom_fields:
+- keyname: author_bio
+  field_type: author_bio
+  name: About This Plugin
+  description: 'Show recent <a href="https://ntfy.sh">ntfy</a> notifications on your TRMNL: from ntfy.sh or your own server, one topic or several. Urgent and high priority messages stay on top.<br /><br />The plugin reads your topics inside TRMNL: a token or password only goes from TRMNL to your ntfy server, there is no other server.'
+  github_url: https://github.com/ExcuseMi/trmnl-ntfy-plugin
+- keyname: server_url
+  field_type: url
+  name: Server Address
+  description: Your ntfy server. Leave empty for ntfy.sh.
+  placeholder: https://ntfy.sh
+  optional: true
+- keyname: use_subscriptions
+  field_type: boolean
+  name: All My Subscribed Topics
+  description: Show every topic your token's account subscribes to on this server, instead of a list.
+  default: 'false'
+  optional: true
+  conditional_validation:
+  - when: 'true'
+    hidden:
+    - topics
+    required:
+    - access_token
+  - when: 'false'
+    required:
+    - topics
+- keyname: topics
+  field_type: multi_string
+  name: Topics
+  description: One topic per entry, up to 10.
+  optional: true
+  default: stats
+  placeholder: alerts
+  help_text: "<code>stats</code> is the daily stats topic of ntfy.sh, handy to try the plugin. Replace it with your own topics."
+- keyname: show_topics
+  field_type: boolean
+  name: Show Topic Names
+  description: Show topic names in the title bar and beside each message.
+  default: false
+  optional: true
+  help_text: Off by default. On a public server the topic name is the only secret that protects it.
+- keyname: hide_read
+  field_type: boolean
+  name: Hide Read Messages
+  description: Leave out messages marked read in an ntfy app. Off shows them dimmed.
+  default: 'false'
+  optional: true
+  help_text: Needs a recent ntfy server and app; marking read is shared through the server, so it counts on every device.
+- keyname: show_emoji
+  field_type: boolean
+  name: Show Emoji
+  description: Show emoji in messages, and tags such as warning or tada as emoji in front of the title, as the ntfy apps do.
+  default: 'true'
+  optional: true
+  help_text: Turn off if your screen shows empty boxes instead of emoji.
+- keyname: show_images
+  field_type: boolean
+  name: Show Images
+  description: Show the picture when the newest message has an image attached.
+  default: true
+  optional: true
+  help_text: Attachments on ntfy.sh expire after a few hours; an expired one is not shown.
+- keyname: access_token
+  field_type: password
+  name: Access Token
+  description: For protected topics, and for using the topics your account subscribes to. An ntfy access token (starts with tk_).
+  optional: true
+  help_text: In the web app under Account, Access tokens (also on ntfy.sh with a free account), or <code>ntfy token add</code> on your own server. Use a user with read access only.
+- keyname: min_priority
+  field_type: select
+  name: Minimum Priority
+  description: Leave out messages below this priority.
+  default: '1'
+  optional: true
+  options:
+  - All messages: '1'
+  - Low and up: '2'
+  - Default and up: '3'
+  - High and urgent: '4'
+  - Urgent only: '5'
+- keyname: expiry_hours
+  field_type: number
+  name: Hide Messages After (hours)
+  description: Older messages are left out. 0 shows everything the server still keeps.
+  default: 24
+  min: 0
+  max: 720
+  optional: true
+  help_text: The server keeps messages for a limited time (12 hours on ntfy.sh by default), so older ones may be gone anyway.
+- keyname: max_messages
+  field_type: number
+  name: Maximum Messages
+  description: How many messages to show at most. Smaller views show fewer, with "+N more" up to this number.
+  default: 6
+  min: 1
+  max: 20
+  optional: true
+- keyname: time_format
+  field_type: select
+  name: Time Format
+  description: How to display message times.
+  default: 24h
+  optional: true
+  options:
+  - 24-hour (14:30): 24h
+  - 12-hour with AM/PM (2:30 PM): 12h
+name: Ntfy Notifications
+description: Your latest ntfy notifications
+refresh_interval: 15

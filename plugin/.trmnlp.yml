@@ -1,0 +1,13 @@
+# TRMNLP configuration
+# {{ env.VARIABLE }} interpolation is available here
+---
+watch:
+  - .trmnlp.yml
+  - src
+
+# values of custom fields (defined in src/settings.yml); NTFY_TOPICS etc. from the environment, never committed
+custom_fields:
+  topics: "{{ env.NTFY_TOPICS }}"
+
+variables:
+  trmnl: {}

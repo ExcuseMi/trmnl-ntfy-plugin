@@ -1,0 +1,405 @@
+{% comment %} Data: { success, state: ok|empty|error, server, topics, hours, total, messages: [{id, topic, title, text, priority, pinned, sent_at}] }, pinned first. view: 1 full, 2 half_horizontal, 3 half_vertical, 4 quadrant {% endcomment %}
+{% template when %}
+{% assign offset_seconds = trmnl.user.utc_offset | default: 0 %}
+{% assign epoch = m.sent_at | date: "%s" | plus: offset_seconds %}
+{% assign now_day = "now" | date: "%s" | plus: offset_seconds | date: "%Y-%m-%d" %}
+{% assign clock = "%H:%M" %}{% if trmnl.plugin_settings.custom_fields_values.time_format == "12h" %}{% assign clock = "%-I:%M %p" %}{% endif %}
+{% assign when = epoch | date: clock %}
+{% assign msg_day = epoch | date: "%Y-%m-%d" %}
+{% if msg_day != now_day %}{% assign when = epoch | date: "%b %-d" | append: " " | append: when %}{% endif %}{{ when }}
+{% endtemplate %}
+
+{% comment %} Type and box sizes in one place. lvl: 0 dense list, 1 roomy, 2 large (few messages), 9 the narrow list beside a
+featured message. md uses the pixel-font elements, lg (TRMNL X) the text-- ladder so the screen is used.
+Known TRMNL bug: the Frame (2560 px) carries the md size class, so Framework text is OG-sized on a 2560 px canvas. Until it is
+fixed a Frame (trmnl.device.model) gets its sizes by hand from the text-- ladder {% endcomment %}
+{% template cls %}
+{%- assign f = false -%}{%- if trmnl.device.model == "frame" -%}{%- assign f = true -%}{%- endif -%}
+{%- if what == "t" -%}
+  {%- if f -%}{%- if lvl == 0 or lvl == 9 -%}title text--xxxlarge font--bold{%- else -%}title text--mega{%- endif -%}
+  {%- elsif lvl == 2 -%}title title--large lg:text--xxxlarge
+  {%- elsif lvl == 1 -%}title lg:text--xxlarge
+  {%- elsif lvl == 9 -%}title title--small lg:text--xlarge
+  {%- else -%}title title--small lg:text--xxlarge{%- endif -%}
+{%- elsif what == "d" -%}
+  {%- if f -%}{%- if lvl == 2 -%}description text--xxxlarge{%- else -%}description text--xxlarge{%- endif -%}
+  {%- elsif lvl == 2 -%}description description--xlarge lg:text--xxlarge
+  {%- elsif lvl == 1 -%}description description--large lg:text--xlarge
+  {%- elsif lvl == 9 -%}description lg:text--large
+  {%- else -%}description lg:text--xlarge{%- endif -%}
+{%- elsif what == "m" -%}
+  {%- if f -%}label label--xxlarge{%- elsif lvl == 9 -%}label label--small lg:label--base{%- else -%}label label--small lg:label--large{%- endif -%}
+{%- elsif what == "box" -%}
+  {%- if f -%}{%- if lvl == 0 or lvl == 9 -%}w--[72px] h--[72px]{%- else -%}w--[96px] h--[96px]{%- endif -%}
+  {%- elsif lvl == 2 -%}w--[44px] h--[44px] lg:w--[96px] lg:h--[96px]
+  {%- elsif lvl == 1 -%}w--[36px] h--[36px] lg:w--[64px] lg:h--[64px]
+  {%- elsif lvl == 9 -%}w--[28px] h--[28px] lg:w--[48px] lg:h--[48px]
+  {%- else -%}w--[28px] h--[28px] lg:w--[64px] lg:h--[64px]{%- endif -%}
+{%- elsif what == "thumb" -%}
+  {%- if f -%}w--[128px] h--[128px]{%- else -%}w--[48px] h--[48px] lg:w--[112px] lg:h--[112px]{%- endif -%}
+{%- elsif what == "lk" -%}
+  {%- if f -%}w--[40px] h--[40px]{%- else -%}w--[16px] h--[16px] lg:w--[36px] lg:h--[36px]{%- endif -%}
+{%- elsif what == "more" -%}
+  {%- if f -%}content--xxxlarge{%- endif -%}
+{%- elsif what == "gap" -%}
+  {%- if f -%}gap--xxlarge{%- else -%}gap{%- endif -%}
+{%- endif -%}
+{% endtemplate %}
+
+{% comment %} Priority marks, inline SVG in the ink of the box (currentColor). Urgent (5): red box, white "!"; high (4): yellow box,
+black warning triangle; low (1-2): arrow down; normal: a ring, so titles line up; read (p 0): a check. Colour comes from Framework classes only:
+colour screens (6-colour, BWRY) print red and yellow ink, grey screens get solid black for urgent and the bare triangle for high
+(a dithered grey box would not be crisp), set with the bit-depth prefixes, which no colour screen matches {% endcomment %}
+{% template icon %}
+{%- if p == 5 -%}
+<span class="flex flex--center shrink-0 rounded--small bg--red 1bit:bg--black 2bit:bg--black 4bit:bg--black {{ box }}" data-priority="urgent"><svg class="text--white w--full h--full" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M9.9 4.4h4.2l-.7 9.8h-2.8z"/><circle cx="12" cy="18" r="2.2"/></svg></span>
+{%- elsif p == 4 -%}
+<span class="flex flex--center shrink-0 rounded--small bg--yellow 1bit:bg--white 2bit:bg--white 4bit:bg--white {{ box }}" data-priority="high"><svg class="text--black w--full h--full" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.6 21.4 20H2.6z"/><path d="M12 10v4.4"/><path d="M12 17.1v.1"/></svg></span>
+{%- elsif p == 0 -%}
+<span class="flex flex--center shrink-0 {{ box }}" data-priority="read"><svg class="text--black 4bit:text--gray-35 w--full h--full" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 12.5l3.5 3.5L17 9"/></svg></span>
+{%- elsif p == 1 or p == 2 -%}
+<span class="flex flex--center shrink-0 {{ box }}" data-priority="low"><svg class="text--black w--full h--full" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6v11.5m-5-5 5 5 5-5"/></svg></span>
+{%- else -%}
+<span class="flex flex--center shrink-0 {{ box }}"><svg class="text--black w--full h--full" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.4"/></svg></span>
+{%- endif -%}
+{% endtemplate %}
+
+{% comment %} The title of an urgent message prints in red ink on colour screens, black on grey ones {% endcomment %}
+{% template ink %}{% if p == 5 %} text--red 1bit:text--black 2bit:text--black 4bit:text--black{% endif %}{% endtemplate %}
+
+{% comment %} Markdown (content_type text/markdown) is escaped first, so raw HTML stays text. The framework's data-clamp keeps
+only innerText (plugins.js clampElementToLines), so Markdown rows carry data-md-lines and the "rich_clamp" script trims them
+with their markup; a message shown alone uses the content limiter, which keeps markup too {% endcomment %}
+{% template body %}{% if rich and m.markdown != blank %}{{ m.markdown | escape | markdown_to_html }}{% else %}{{ m.text | escape | newline_to_br }}{% endif %}{% endtemplate %}
+
+{% comment %} Cuts each [data-md-lines] block to that many lines (data-md-lines-lg on lg screens) and keeps its markup:
+a binary search on the character count, "..." at the cut, elements left empty removed. Runs on DOMContentLoaded and again
+after the framework's terminalize pass (event trmnl:terminalize:stats), which sets the screen size class. No inline styles {% endcomment %}
+{% template rich_clamp %}
+<script>
+(function () {
+  // scoped to this plugin's own view (mashups), size from the .screen classes, measured after fonts load
+  var host = document.currentScript.closest('.view') || document.body;
+  function texts(el) {
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), list = [], node;
+    while ((node = walker.nextNode())) list.push(node);
+    return list;
+  }
+  function textHeight(el) {
+    // height of the text itself (not trailing paragraph margins), undoing the screen's scale transform
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var scale = el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1;
+    return range.getBoundingClientRect().height / (scale || 1);
+  }
+  function cut(el, html, keep) {
+    el.innerHTML = html;
+    var seen = 0;
+    texts(el).forEach(function (t) {
+      if (seen >= keep) { t.data = ''; return; }
+      if (seen + t.data.length > keep) t.data = t.data.slice(0, keep - seen).replace(/\s+\S*$/, '') + '\u2026';
+      seen += t.data.length;
+    });
+    var all = el.querySelectorAll('*');
+    for (var i = all.length - 1; i >= 0; i--) {
+      if (all[i].tagName !== 'BR' && all[i].textContent === '') all[i].remove();
+    }
+  }
+  function clamp(el) {
+    var screenEl = host.closest('.screen') || document.querySelector('.screen');
+    var lg = screenEl && screenEl.classList.contains('screen--lg') && el.hasAttribute('data-md-lines-lg');
+    var lines = parseInt(el.getAttribute(lg ? 'data-md-lines-lg' : 'data-md-lines'), 10);
+    if (!lines) return;
+    if (el.getAttribute('data-md-original') === null) el.setAttribute('data-md-original', el.innerHTML);
+    var html = el.getAttribute('data-md-original');
+    var cs = window.getComputedStyle(el);
+    // a line's text box can be taller than the line-height, so allow half a line on top of the budget
+    var lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+    var max = lh * (lines + 0.5);
+    el.innerHTML = html;
+    if (textHeight(el) <= max) return;
+    var lo = 1, hi = el.textContent.length;
+    while (lo < hi) {
+      var mid = Math.ceil((lo + hi) / 2);
+      cut(el, html, mid);
+      if (textHeight(el) <= max) lo = mid; else hi = mid - 1;
+    }
+    cut(el, html, lo);
+  }
+  // [data-md-fit="class class"]: a message shown alone on the Frame. The first of these size classes with which the whole
+  // text fits between its top and the bottom of the layout; with the last one the text is cut to what fits
+  function fit(el) {
+    var steps = el.getAttribute('data-md-fit').split(/\s+/).filter(Boolean);
+    var layout = el.closest('.layout');
+    if (!layout || !steps.length) return;
+    if (el.getAttribute('data-md-original') === null) el.setAttribute('data-md-original', el.innerHTML);
+    var html = el.getAttribute('data-md-original');
+    el.innerHTML = html;
+    function fits() {
+      var scale = (el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1) || 1;
+      var pad = parseFloat(window.getComputedStyle(layout).paddingBottom) || 0;
+      var room = (layout.getBoundingClientRect().bottom - el.getBoundingClientRect().top) / scale - pad - 2;
+      return textHeight(el) <= room;
+    }
+    for (var i = 0; i < steps.length; i++) {
+      steps.forEach(function (c) { el.classList.remove(c); });
+      el.classList.add(steps[i]);
+      if (fits()) return;
+    }
+    var lo = 1, hi = el.textContent.length;
+    while (lo < hi) {
+      var mid = Math.ceil((lo + hi) / 2);
+      cut(el, html, mid);
+      if (fits()) lo = mid; else hi = mid - 1;
+    }
+    cut(el, html, lo);
+  }
+  function run() {
+    host.querySelectorAll('[data-md-lines]').forEach(clamp);
+    host.querySelectorAll('[data-md-fit]').forEach(fit);
+  }
+  function runAfterFonts() {
+    if (document.fonts && document.fonts.ready) { document.fonts.ready.then(run).catch(run); } else { run(); }
+  }
+  document.addEventListener('DOMContentLoaded', runAfterFonts);
+  window.addEventListener('trmnl:terminalize:stats', runAfterFonts);
+})();
+</script>
+{% endtemplate %}
+
+{% comment %} The Overflow counter's text comes from the host page (window.I18n.andXMore), and TRMNL translates only half of it
+for some locales ("En nog 1 more" in Dutch) while the rest of this screen is English. Its label is rewritten to "+N more", the
+wording of the quadrant, whenever the engine writes it (it does so again after each planning pass); only in this plugin's view.
+The engine's label is OG-sized on the Frame: there it gets the size class cls {% endcomment %}
+{% template more_label %}
+<script>
+(function () {
+  var host = document.currentScript.closest('.view') || document.body;
+  {% if cls != blank %}
+  // the Frame: a label fresh from the engine gets the size class; it is taller then, so rows the column no longer holds are
+  // hidden (Framework class "hidden") and counted. Rows hidden here for an earlier label come back first
+  function grow(label, n) {
+    var cls = '{{ cls | strip }}';
+    if (!n || label.classList.contains(cls)) return n;
+    var col = label.closest('.column'), cols = label.closest('.columns');
+    if (!col || !cols) return n;
+    cols.querySelectorAll('[data-more-hidden]').forEach(function (row) { row.classList.remove('hidden'); row.removeAttribute('data-more-hidden'); });
+    label.classList.add(cls);
+    var rows = Array.prototype.filter.call(col.children, function (c) {
+      return c.classList.contains('item') && !c.hasAttribute('data-overflow-label') && c.style.display !== 'none';
+    });
+    while (rows.length > 1 && col.scrollHeight > cols.clientHeight + 1) {
+      var row = rows.pop();
+      row.classList.add('hidden'); row.setAttribute('data-more-hidden', 'true');
+      n += 1;
+    }
+    return n;
+  }
+  {% endif %}
+  function fix() {
+    host.querySelectorAll('[data-overflow-label] .label').forEach(function (label) {
+      var n = (label.textContent.match(/\d+/) || [])[0];
+      {% if cls != blank %}n = grow(label, parseInt(n, 10));{% endif %}
+      if (n && label.textContent !== '+' + n + ' more') label.textContent = '+' + n + ' more';
+    });
+  }
+  new MutationObserver(fix).observe(host, { childList: true, subtree: true, characterData: true });
+  document.addEventListener('DOMContentLoaded', fix);
+})();
+</script>
+{% endtemplate %}
+
+{% comment %} One row: priority mark, title over text, the time (and marks) at the right, then a thumbnail. It is an .item, the block the
+Overflow engine counts and hides; the divider sits inside it, because the engine does not measure dividers between the items
+of a column (rows would be planned in and then cut off). The last row has a little padding below, for the part of a text line that
+hangs under its line box and would count as overflow of the column {% endcomment %}
+{% template item %}
+{% capture tcls %}{% render "cls": what:"t", lvl:lvl, trmnl:trmnl %}{% endcapture %}{% capture dcls %}{% render "cls": what:"d", lvl:lvl, trmnl:trmnl %}{% endcapture %}
+{% capture mcls %}{% render "cls": what:"m", lvl:lvl, trmnl:trmnl %}{% endcapture %}{% capture box %}{% render "cls": what:"box", lvl:lvl, trmnl:trmnl %}{% endcapture %}
+{% capture thumb %}{% render "cls": what:"thumb", lvl:lvl, trmnl:trmnl %}{% endcapture %}{% capture lk %}{% render "cls": what:"lk", lvl:lvl, trmnl:trmnl %}{% endcapture %}{% capture gap %}{% render "cls": what:"gap", lvl:lvl, trmnl:trmnl %}{% endcapture %}
+<div class="item flex flex--col {{ gap | strip }}{% if trmnl.device.model == "frame" %} pt--4{% endif %}{% if last %} pb--1{% endif %} w--full">
+{% comment %} read in an ntfy app (m.read): quieter. A check instead of the priority mark, no red, the title in normal weight;
+grey text only on 16-grey screens, where grey is a solid tone (elsewhere it is a dither, which thin text does not survive) {% endcomment %}
+{% assign p = m.priority %}{% assign quiet = "" %}{% if m.read %}{% assign p = 0 %}{% assign quiet = " font--regular 4bit:text--gray-35" %}{% endif %}
+<div class="flex flex--row flex--top {{ gap | strip }} w--full"{% if m.read %} data-read="true"{% endif %}>
+  {% render "icon": p:p, box:box %}
+  {% comment %} time, repeat count and link mark. With topic names shown they share a line above the title with the topic chip, so
+  the title and the text get the whole width of the row (beside them a long topic name cut every title short) {% endcomment %}
+  {% assign kicker = false %}{% if data.show_topics and data.topic_count > 1 and m.topic != blank %}{% assign kicker = true %}{% endif %}
+  {% capture meta %}
+    <span class="{{ mcls | strip }} shrink-0">{% render "when": m:m, trmnl:trmnl %}</span>
+    {% if m.repeats > 1 %}<span class="{{ mcls | strip }} label--inverted shrink-0">{{ m.repeats }}x</span>{% endif %}
+    {% comment %} a link the row cannot show (a QR code is drawn only for the featured message) {% endcomment %}
+    {% if m.link != blank %}<span class="flex flex--center shrink-0 {{ lk | strip }}" data-link="true"><svg class="text--black w--full h--full" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg></span>{% endif %}
+  {% endcapture %}
+  <div class="flex flex--col gap--xsmall stretch-x">
+    {% if kicker %}<div class="flex flex--row flex--center-y gap--small w--full" data-kicker="true">
+      <div class="flex flex--row flex--left grow basis--0"><span class="{{ mcls | strip }} label--outline" data-clamp="1">{{ m.topic | escape }}</span></div>
+      {{ meta }}
+    </div>{% endif %}
+    <span class="{{ tcls | strip }}{% render "ink": p:p %}{{ quiet }} w--full" data-clamp="{{ tlines | default: 1 }}" data-row-title="true">{{ m.title | escape }}</span>
+    {% if m.markdown != blank %}<div class="{{ dcls | strip }}{{ quiet }} text--left w--full" data-md-lines="{{ lines }}" data-md-lines-lg="{{ lines_lg }}">{% render "body": m:m, rich:true %}</div>
+    {% elsif m.text != blank %}<div class="{{ dcls | strip }}{{ quiet }} text--left w--full" data-clamp="{{ lines }}" data-clamp-lg="{{ lines_lg }}">{% render "body": m:m %}</div>{% endif %}
+  </div>
+  {% unless kicker %}<div class="flex flex--col flex--right shrink-0 gap--xsmall">{{ meta }}</div>{% endunless %}
+  {% if m.image != blank %}<img class="image image-dither image--cover shrink-0 {{ thumb | strip }}" src="{{ m.image | escape }}" alt="">{% endif %}
+</div>
+{% unless last %}<div class="divider"></div>{% endunless %}
+</div>
+{% endtemplate %}
+
+{% comment %} One message: the content limiter fills the space, a smaller font first, then it cuts what does not fit {% endcomment %}
+{% template single %}
+{% capture tcls %}{% render "cls": what:"t", lvl:lvl, trmnl:trmnl %}{% endcapture %}{% capture mcls %}{% render "cls": what:"m", lvl:lvl, trmnl:trmnl %}{% endcapture %}
+{% capture box %}{% render "cls": what:"box", lvl:lvl, trmnl:trmnl %}{% endcapture %}{% capture gap %}{% render "cls": what:"gap", lvl:lvl, trmnl:trmnl %}{% endcapture %}
+{% comment %} The limiter turns a message that does not fit to content--small, which is OG-sized on the Frame (12 px on 2560).
+There the "rich_clamp" script sizes it instead (data-md-fit): the largest of two sizes of the text ladder that fits, then a cut {% endcomment %}
+{% assign frame = false %}{% if trmnl.device.model == "frame" %}{% assign frame = true %}{% endif %}
+{% assign ccls = "content--large lg:content--xxlarge" %}
+{% if frame %}{% render "rich_clamp" %}{% endif %}
+<div class="richtext richtext--left {{ gap | strip }} w--full h--full">
+  <div class="flex flex--row flex--center-y {{ gap | strip }} w--full">
+    {% if m.priority != 3 and m.priority != blank %}{% render "icon": p:m.priority, box:box %}{% endif %}
+    <span class="{{ tcls | strip }}{% render "ink": p:m.priority %} grow" data-clamp="2">{{ m.title | escape }}</span>
+    <div class="flex flex--col flex--right shrink-0 gap--xsmall">
+      <span class="{{ mcls | strip }}">{% render "when": m:m, trmnl:trmnl %}</span>
+      {% if m.repeats > 1 %}<span class="{{ mcls | strip }} label--inverted">{{ m.repeats }}x</span>{% endif %}
+      {% if more > 0 %}<span class="{{ mcls | strip }} label--outline">+{{ more }} more</span>{% endif %}
+    </div>
+  </div>
+  {% if m.text != blank %}
+  <div class="divider"></div>
+  <div class="content {% if frame %}text--xxxlarge{% else %}{{ ccls }}{% endif %} content--left gap text--left w--full" {% if frame %}data-md-fit="text--xxxlarge text--xxlarge"{% else %}data-content-limiter="true"{% endif %}>{% if m.markdown != blank %}{% render "body": m:m, rich:true %}{% else %}<p>{% render "body": m:m %}</p>{% endif %}</div>
+  {% endif %}
+</div>
+{% endtemplate %}
+
+{% template main %}
+{% assign frame = false %}{% if trmnl.device.model == "frame" %}{% assign frame = true %}{% endif %}
+{% assign lvl = 2 %}{% if view == 2 %}{% assign lvl = 1 %}{% elsif view == 4 %}{% assign lvl = 0 %}{% endif %}
+{% capture tcls %}{% render "cls": what:"t", lvl:lvl, trmnl:trmnl %}{% endcapture %}{% capture dcls %}{% render "cls": what:"d", lvl:lvl, trmnl:trmnl %}{% endcapture %}
+{% capture mcls %}{% render "cls": what:"m", lvl:lvl, trmnl:trmnl %}{% endcapture %}{% capture box %}{% render "cls": what:"box", lvl:2, trmnl:trmnl %}{% endcapture %}
+{% capture gap %}{% render "cls": what:"gap", lvl:lvl, trmnl:trmnl %}{% endcapture %}
+<div class="layout layout--col layout--top layout--left {{ gap | strip }}">
+  {% if data.success == false %}
+  <div class="flex flex--col flex--center text-center px--4 w--full h--full {{ gap | strip }}">
+    {% render "icon": p:5, box:box %}
+    <span class="label label--large label--error{% if frame %} label--xxlarge{% endif %}">{{ data.error | default: "Error" | escape }}</span>
+    <div class="description lg:description--xlarge{% if frame %} text--xxlarge{% endif %}">{{ data.message | escape }}</div>
+  </div>
+  {% elsif data.messages == empty or data.messages == nil %}
+  <div class="flex flex--col flex--center text-center w--full h--full gap--small">
+    <span class="flex flex--center shrink-0 {% if frame %}w--[128px] h--[128px]{% else %}w--[64px] h--[64px] lg:w--[128px] lg:h--[128px]{% endif %}"><svg class="text--black w--full h--full" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2.3H4.4z"/><path d="M10 21.2a2.1 2.1 0 0 0 4 0"/><path d="M12 3v2"/></svg></span>
+    <span class="title lg:title--xlarge{% if frame %} text--mega{% endif %}">No notifications</span>
+    <span class="description lg:description--xlarge{% if frame %} text--xxlarge{% endif %}">{% if data.hours == 0 %}on the server{% else %}in the last {{ data.hours | default: 24 }} h{% endif %}</span>
+  </div>
+  {% else %}
+    {% comment %} Every message in data.messages (up to Maximum Messages) is rendered; the Framework's Overflow engine shows the
+    rows that fit and counts the rest ("and N more"). More messages than one column holds: two columns in the wide views (full,
+    half_horizontal; three cut the titles too short on the X) in the smaller type of level 9, so that a title fits its column,
+    one in portrait and in half_vertical. Few messages get larger
+    type (rl) and more text lines (lines on md, lines_lg on lg). The quadrant shows the top message alone {% endcomment %}
+    {% assign n = data.messages.size %}
+    {% assign rl = 0 %}{% assign lines = 1 %}{% assign lines_lg = 2 %}{% assign cols = 1 %}{% assign cols_lg = 1 %}
+    {% if view == 1 %}
+      {% if n > 6 %}{% assign cols = 2 %}{% assign cols_lg = 2 %}{% assign rl = 9 %}{% assign lines = 2 %}{% elsif n == 5 %}{% assign lines = 2 %}{% elsif n == 4 %}{% assign rl = 1 %}{% assign lines = 2 %}{% assign lines_lg = 3 %}{% elsif n == 3 %}{% assign rl = 1 %}{% assign lines = 3 %}{% assign lines_lg = 4 %}{% elsif n < 3 %}{% assign rl = 2 %}{% assign lines = 5 %}{% assign lines_lg = 7 %}{% if frame %}{% assign lines = 7 %}{% endif %}{% endif %}
+    {% elsif view == 3 %}
+      {% if n > 4 %}{% assign rl = 9 %}{% elsif n == 4 %}{% assign lines = 2 %}{% assign lines_lg = 3 %}{% elsif n == 3 %}{% assign lines = 4 %}{% assign lines_lg = 5 %}{% elsif n < 3 %}{% assign rl = 1 %}{% assign lines = 5 %}{% assign lines_lg = 7 %}{% endif %}
+    {% else %}
+      {% assign lines_lg = 1 %}{% if n > 3 %}{% assign cols = 2 %}{% assign cols_lg = 2 %}{% assign rl = 9 %}{% elsif n < 3 %}{% assign lines = 2 %}{% assign lines_lg = 2 %}{% endif %}
+    {% endif %}
+    {% assign more = n | minus: 1 %}
+    {% comment %} Featured: the first message with a picture, else the first with a link its sender set (ntfy click or a view
+    action; link_source "text", a link that only occurs in the text, is no reason to give a message a third of the screen),
+    wherever it is in the list (the top one is usually an urgent text alert). Its picture, or a QR code of its link (TRMNL's qr_code filter), is drawn large; the other
+    messages keep their order (urgent first) beside it, under it in half_vertical. The quadrant has room for one message, so
+    there only the top message is featured {% endcomment %}
+    {% assign fi = -1 %}{% assign fi_link = -1 %}
+    {% for m in data.messages %}{% if view == 4 and forloop.index0 > 0 %}{% break %}{% endif %}{% if m.image != blank and fi < 0 %}{% assign fi = forloop.index0 %}{% endif %}{% if m.link != blank and m.link_source != "text" and fi_link < 0 %}{% assign fi_link = forloop.index0 %}{% endif %}{% endfor %}
+    {% if fi < 0 %}{% assign fi = fi_link %}{% endif %}
+    {% assign first = data.messages[0] %}{% if fi > 0 %}{% assign first = data.messages[fi] %}{% endif %}
+    {% if fi >= 0 %}
+      {% if first.image != blank %}
+        {% comment %} at its own size, at most the space; on the Frame it fills the space, a phone picture is small on 2560 px {% endcomment %}
+        {% capture visual %}<img class="image image-dither image--contain {% if frame %}w--full h--full{% else %}w--auto h--auto w--max-full h--max-full{% endif %}" src="{{ first.image | escape }}" alt="">{% endcapture %}
+      {% else %}
+        {% capture visual %}<img class="image image--contain w--full h--full" src="data:image/svg+xml;base64,{{ first.link | qr_code: 11, "m" | base64_encode }}" alt="">{% endcapture %}
+      {% endif %}
+      {% assign fl = 1 %}{% if view == 2 or view == 4 %}{% assign fl = 0 %}{% endif %}
+      {% capture tcls %}{% render "cls": what:"t", lvl:fl, trmnl:trmnl %}{% endcapture %}{% capture dcls %}{% render "cls": what:"d", lvl:fl, trmnl:trmnl %}{% endcapture %}
+      {% capture mcls %}{% render "cls": what:"m", lvl:fl, trmnl:trmnl %}{% endcapture %}{% capture box %}{% render "cls": what:"box", lvl:fl, trmnl:trmnl %}{% endcapture %}
+      {% comment %} In portrait a wide view is narrow: the list goes under the featured block, as in half_vertical (beside it, in 38 %
+      of 480 px, titles were cut to "Washi...") {% endcomment %}
+      {% assign side_lines = 2 %}{% assign dir = "flex--row flex--top portrait:flex--col" %}{% assign side = "landscape:w--[38cqw] landscape:h--full portrait:w--full portrait:h--[34cqh] shrink-0" %}
+      {% assign feat = "grow basis--0 landscape:h--full portrait:w--full" %}{% assign feat_lines = 2 %}{% if view == 2 %}{% assign feat_lines = 1 %}{% endif %}
+      {% comment %} inside the featured block: its title and text above the picture or QR code. A title in the list beside it may
+      take two lines (in one line "Nightly backup of th..." was all the TRMNL X showed; the Frame has the width for one) {% endcomment %}
+      {% assign fdir = "flex--col" %}{% assign ftext = "w--full" %}{% assign fvis = "grow basis--0 w--full" %}{% assign ftitle = 1 %}
+      {% assign side_cols = 1 %}{% assign side_tlines = 2 %}{% if frame %}{% assign side_tlines = 1 %}{% endif %}
+      {% comment %} half_horizontal is low: a picture cannot use more than half of its width, so the list gets the other half {% endcomment %}
+      {% if view == 2 %}{% assign side = "landscape:w--[50cqw] landscape:h--full portrait:w--full portrait:h--[34cqh] shrink-0" %}{% endif %}
+      {% comment %} a QR needs a square, not half the screen: in the wide views its block is narrow and the list gets the rest. In
+      full as one column; in half_horizontal, where few rows fit under each other, as two columns of one text line each {% endcomment %}
+      {% if first.image == blank and view < 3 %}{% assign feat = "landscape:w--[30cqw] landscape:shrink-0 landscape:h--full portrait:grow portrait:basis--0 portrait:w--full" %}{% assign side = "landscape:grow landscape:basis--0 landscape:h--full portrait:w--full portrait:h--[34cqh] portrait:shrink-0" %}{% if view == 1 %}{% assign feat_lines = 4 %}{% endif %}{% endif %}
+      {% if first.image == blank and view == 2 %}{% assign feat = "landscape:w--[22cqw] landscape:shrink-0 landscape:h--full portrait:grow portrait:basis--0 portrait:w--full" %}{% assign side_cols = 2 %}{% assign side_lines = 1 %}{% assign ftitle = 2 %}{% endif %}
+      {% if view == 3 %}{% assign side_lines = 1 %}{% assign side_tlines = 1 %}{% assign dir = "flex--col" %}{% assign side = "w--full h--[34cqh] shrink-0" %}{% assign feat = "grow basis--0 w--full" %}{% endif %}
+      {% comment %} half_vertical with a QR: the code beside its title and text, a third of the height, and the list gets the rest
+      (under them the code took two thirds and left two rows) {% endcomment %}
+      {% if view == 3 and first.image == blank %}{% assign fdir = "flex--row flex--top" %}{% assign ftext = "grow basis--0" %}{% assign fvis = "shrink-0 w--[40cqw] h--full" %}{% assign ftitle = 2 %}{% assign feat_lines = 3 %}{% assign feat = "w--full h--[34cqh] shrink-0" %}{% assign side = "w--full grow basis--0" %}{% endif %}
+      {% capture more_cls %}{% render "cls": what:"more", trmnl:trmnl %}{% endcapture %}
+      {% assign has_md = false %}{% for m in data.messages %}{% if m.markdown != blank and forloop.index0 != fi %}{% assign has_md = true %}{% endif %}{% endfor %}
+      {% if has_md %}{% render "rich_clamp" %}{% endif %}
+      {% if n > 1 %}{% render "more_label": cls:more_cls %}{% endif %}
+      <div class="flex {{ dir }} {{ gap | strip }} w--full h--full">
+        {% comment %} the featured message as one block: its title, its text, its picture or QR code {% endcomment %}
+        <div class="flex {{ fdir }} gap--small {{ feat }}" data-featured="true">
+          <div class="flex flex--col gap--small {{ ftext }}">
+            <div class="flex flex--row flex--center-y gap--small w--full">
+              {% if first.priority != 3 and first.priority != blank %}{% render "icon": p:first.priority, box:box %}{% endif %}
+              <span class="{{ tcls | strip }}{% render "ink": p:first.priority %} grow" data-clamp="{{ ftitle }}">{{ first.title | escape }}</span>
+              <span class="{{ mcls | strip }} shrink-0">{% render "when": m:first, trmnl:trmnl %}</span>
+              {% if first.repeats > 1 %}<span class="{{ mcls | strip }} label--inverted shrink-0">{{ first.repeats }}x</span>{% endif %}
+            </div>
+            {% if first.text != blank and view != 4 %}<div class="{{ dcls | strip }} text--left w--full" data-clamp="{{ feat_lines }}">{{ first.text | escape | newline_to_br }}</div>{% endif %}
+          </div>
+          <div class="flex flex--center {{ fvis }}">{{ visual }}</div>
+        </div>
+        {% if view != 4 and n > 1 %}
+        {% if view == 3 %}<div class="divider"></div>{% else %}<div class="divider--v portrait:hidden"></div><div class="divider landscape:hidden"></div>{% endif %}
+        <div class="columns {{ side }}" data-overflow-max-cols="{{ side_cols }}" data-overflow-max-cols-lg="{{ side_cols }}" data-overflow-max-cols-portrait="1" data-overflow-max-cols-lg-portrait="1" data-overflow-counter="true">
+          <div class="column">
+            {% assign rest = n | minus: 1 %}{% assign shown = 0 %}
+            {% for m in data.messages %}{% if forloop.index0 == fi %}{% continue %}{% endif %}{% assign shown = shown | plus: 1 %}{% assign last = false %}{% if shown == rest %}{% assign last = true %}{% endif %}{% render "item": m:m, trmnl:trmnl, data:data, lvl:9, lines:side_lines, lines_lg:side_lines, tlines:side_tlines, last:last %}{% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    {% elsif n == 1 or view == 4 %}
+      {% render "single": m:data.messages[0], trmnl:trmnl, more:more, lvl:lvl %}
+    {% else %}
+    {% assign has_md = false %}{% for m in data.messages %}{% if m.markdown != blank %}{% assign has_md = true %}{% endif %}{% endfor %}
+    {% if has_md %}{% render "rich_clamp" %}{% endif %}
+    {% capture more_cls %}{% render "cls": what:"more", trmnl:trmnl %}{% endcapture %}
+    {% render "more_label": cls:more_cls %}
+    <div class="columns w--full" data-overflow-max-cols="{{ cols }}" data-overflow-max-cols-lg="{{ cols_lg }}" data-overflow-max-cols-portrait="1" data-overflow-max-cols-lg-portrait="1" data-overflow-counter="true">
+      <div class="column">
+        {% for m in data.messages %}
+          {% render "item": m:m, trmnl:trmnl, data:data, lvl:rl, lines:lines, lines_lg:lines_lg, last:forloop.last %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  {% endif %}
+</div>
+{% endtemplate %}
+
+{% template title_bar %}
+{%- capture logo -%}<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 2 52 48"><path fill="#000" d="M58.849 86.79c-3.62 0-6.72 2.848-6.72 6.47v.002l.035 30.273-.91 6.708 12.362-3.284h30.729c3.62 0 6.72-2.852 6.72-6.473V93.26c0-3.62-3.099-6.469-6.717-6.469h-.003zm0 4.566h35.499c1.272 0 2.151.927 2.151 1.903v27.227c0 .977-.88 1.924-2.154 1.903h-31.4l-6.28 1.898.065-.37-.035-30.658c0-.977.88-1.903 2.154-1.903z" transform="translate(-51.147 -81.516)"/><g fill="#000"><path fill="#000" d="M62.57 116.77v-1.312l3.28-1.459q.159-.068.306-.102.158-.045.283-.068l.271-.022v-.09q-.136-.012-.271-.046-.125-.023-.283-.057-.147-.045-.306-.113l-3.28-1.459v-1.323l5.068 2.319v1.413z" transform="matrix(2.1689 0 0 2.57844 -124.28 -268.742)"/><path fill="#000" d="M62.309 110.31v1.903l3.437 1.53.022.007-.022.008-3.437 1.53v1.892l.37-.17 5.221-2.39v-1.75zm.525.817 4.541 2.08v1.076l-4.541 2.078v-.732l3.12-1.389.003-.002a1.56 1.56 0 0 1 .258-.086h.006l.008-.002c.094-.027.176-.047.246-.06l.498-.041v-.574l-.24-.02a1.411 1.411 0 0 1-.231-.04l-.008-.001-.008-.002a9.077 9.077 0 0 1-.263-.053 2.781 2.781 0 0 1-.266-.097l-.004-.002-3.119-1.39z" transform="matrix(2.1689 0 0 2.57844 -124.28 -268.742)"/></g><g fill="#000"><path fill="#000" d="M69.171 117.754h5.43v1.278h-5.43Z" transform="matrix(2.16247 0 0 2.48294 -122.76 -261.211)"/><path fill="#000" d="M68.908 117.492v1.802h5.955v-1.802zm.526.524h4.904v.754h-4.904z" transform="matrix(2.16247 0 0 2.48294 -122.76 -261.211)"/></g></svg>{%- endcapture -%}
+{% comment %} The Frame's bar is OG-sized (16 px type, 40 px high on 1440): there it is set by hand, as the rest of the screen is {% endcomment %}
+{%- assign f = false -%}{%- if trmnl.device.model == "frame" -%}{%- assign f = true -%}{%- endif %}
+<div class="title_bar{% if f %}{% if view == 1 %} md:h--[96px]{% else %} md:h--[80px]{% endif %} shrink-0{% endif %}">
+  <img class="image{% if f %} md:h--[56px] md:h--max-[56px]{% endif %}" src="data:image/svg+xml;base64,{{ logo | base64_encode }}" alt="">
+  <span class="title{% if f %} md:text--xxlarge{% endif %}">{{ trmnl.plugin_settings.instance_name | default: "ntfy" | escape }}</span>
+  <span class="instance{% if f %} md:text--xxlarge{% endif %}">{% if data.show_topics %}{{ data.topics | join: ", " | escape }}{% endif %}{% if data.stale_reason != blank %} (offline){% endif %}</span>
+</div>
+{% endtemplate %}

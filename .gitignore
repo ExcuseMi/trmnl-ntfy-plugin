@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+plugin/_build/
+.testtopic
+BRIEF.md
+plugin/tests/shots/
+.claude/
