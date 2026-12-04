@@ -14,13 +14,13 @@ featured message. md uses the pixel-font elements, lg (TRMNL X) the text-- ladde
 The Frame (2560 px) is drawn like the X by "frame_lg" {% endcomment %}
 {% template cls %}
 {%- if what == "t" -%}
-  {%- if lvl == 2 -%}title title--large lg:text--xxxlarge
-  {%- elsif lvl == 1 -%}title lg:text--xxlarge
-  {%- elsif lvl == 9 -%}title title--small lg:text--xlarge
-  {%- else -%}title title--small lg:text--xxlarge{%- endif -%}
+  {%- if lvl == 2 -%}title title--large lg:text--xxxlarge font--bold
+  {%- elsif lvl == 1 -%}title lg:text--xxlarge font--bold
+  {%- elsif lvl == 9 -%}title title--small lg:text--xlarge font--bold
+  {%- else -%}title title--small lg:text--xxlarge font--bold{%- endif -%}
 {%- elsif what == "d" -%}
   {%- if lvl == 2 -%}description description--xlarge lg:text--xxlarge
-  {%- elsif lvl == 1 -%}description description--large lg:text--xlarge
+  {%- elsif lvl == 1 -%}description description--large font--regular lg:text--xlarge
   {%- elsif lvl == 9 -%}description lg:text--large
   {%- else -%}description lg:text--xlarge{%- endif -%}
 {%- elsif what == "m" -%}
@@ -65,10 +65,12 @@ colour screens (6-colour, BWRY) print red and yellow ink, grey screens get solid
 {% comment %} Markdown (content_type text/markdown) is escaped first, so raw HTML stays text. The framework's data-clamp keeps
 only innerText (plugins.js clampElementToLines), so Markdown rows carry data-md-lines and the "rich_clamp" script trims them
 with their markup; a message shown alone uses the content limiter, which keeps markup too {% endcomment %}
-{% template body %}{% if rich and m.markdown != blank %}{{ m.markdown | escape | markdown_to_html | replace: "<img", "&lt;img" }}{% else %}{{ m.text | escape | newline_to_br | strip_newlines }}{% endif %}{% endtemplate %}
+{% template body %}{% if rich and m.markdown != blank %}{{ m.markdown | escape | markdown_to_html | replace: "<img", "&lt;img" | replace: "<strong>", '<strong class="font--bold">' | replace: "<a href", '<a class="text--black" href' }}{% else %}{{ m.text | escape | newline_to_br | strip_newlines }}{% endif %}{% endtemplate %}
 
 {% comment %} Cuts each [data-md-lines] block to that many lines (data-md-lines-lg on lg screens) and keeps its markup:
-a binary search on the character count, "..." at the cut, elements left empty removed. Runs on DOMContentLoaded and again
+a binary search on the character count, "..." at the cut, elements left empty removed. A block that was cut then takes more
+lines while its box ([data-md-box], the list or the single message) and the layout still hold everything, so a long Markdown
+message uses the room that is left instead of stopping at "..." over an empty half screen. Runs on DOMContentLoaded and again
 after the framework's terminalize pass (event trmnl:terminalize:stats), which sets the screen size class. No inline styles {% endcomment %}
 {% template rich_clamp %}
 <script>
@@ -89,12 +91,15 @@ after the framework's terminalize pass (event trmnl:terminalize:stats), which se
   }
   function cut(el, html, keep) {
     el.innerHTML = html;
-    var seen = 0;
+    var seen = 0, last = null, dropped = false;
     texts(el).forEach(function (t) {
-      if (seen >= keep) { t.data = ''; return; }
-      if (seen + t.data.length > keep) t.data = t.data.slice(0, keep - seen).replace(/\s+\S*$/, '') + '\u2026';
+      if (seen >= keep) { if (t.data.trim()) dropped = true; t.data = ''; return; }
+      if (seen + t.data.length > keep) { t.data = t.data.slice(0, keep - seen).replace(/\s+\S*$/, '') + '\u2026'; dropped = false; }
       seen += t.data.length;
+      if (t.data.trim()) last = t;
     });
+    // a cut between two elements (after a whole list item) still ends in "..."
+    if (dropped && last && !/\u2026$/.test(last.data)) last.data = last.data.replace(/\s+$/, '') + '\u2026';
     var all = el.querySelectorAll('*');
     for (var i = all.length - 1; i >= 0; i--) {
       if (all[i].tagName !== 'BR' && all[i].textContent === '') all[i].remove();
@@ -103,7 +108,7 @@ after the framework's terminalize pass (event trmnl:terminalize:stats), which se
   function clamp(el) {
     var screenEl = host.closest('.screen') || document.querySelector('.screen');
     var lg = screenEl && screenEl.classList.contains('screen--lg') && el.hasAttribute('data-md-lines-lg');
-    var lines = parseInt(el.getAttribute(lg ? 'data-md-lines-lg' : 'data-md-lines'), 10);
+    var lines = parseInt(el.getAttribute('data-md-now') || el.getAttribute(lg ? 'data-md-lines-lg' : 'data-md-lines'), 10);
     if (!lines) return;
     if (el.getAttribute('data-md-original') === null) el.setAttribute('data-md-original', el.innerHTML);
     var html = el.getAttribute('data-md-original');
@@ -121,12 +126,30 @@ after the framework's terminalize pass (event trmnl:terminalize:stats), which se
     }
     cut(el, html, lo);
   }
+  function over(box) {
+    var layout = box.closest('.layout');
+    return box.scrollHeight > box.clientHeight + 1 || (layout && layout.scrollHeight > layout.clientHeight + 1);
+  }
+  // one more line at a time while everything still fits; the last step that did not fit is undone
+  function fill(el) {
+    var box = el.closest('[data-md-box]');
+    if (!box) return;
+    for (var i = 0; i < 60 && el.innerHTML !== el.getAttribute('data-md-original') && !over(box); i++) {
+      var prev = el.innerHTML, now = parseInt(el.getAttribute('data-md-now'), 10) || 0;
+      if (!now) { var cs = window.getComputedStyle(el); now = Math.round(el.offsetHeight / (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2)); }
+      el.setAttribute('data-md-now', now + 1);
+      clamp(el);
+      if (over(box)) { el.setAttribute('data-md-now', now); el.innerHTML = prev; return; }
+    }
+  }
   // returns whether any row changed
   function run() {
-    var changed = false;
-    host.querySelectorAll('[data-md-lines]').forEach(function (el) {
+    var changed = false, els = host.querySelectorAll('[data-md-lines]');
+    els.forEach(function (el) {
       var before = el.innerHTML;
+      el.removeAttribute('data-md-now');
       clamp(el);
+      fill(el);
       if (el.innerHTML !== before) changed = true;
     });
     return changed;
@@ -201,7 +224,7 @@ hangs under its line box and would count as overflow of the column {% endcomment
 <div class="item flex flex--col {{ gap | strip }}{% if last %} pb--1{% endif %} w--full">
 {% comment %} read in an ntfy app (m.read): quieter. A check instead of the priority mark, no red, the title in normal weight;
 grey text only on 16-grey screens, where grey is a solid tone (elsewhere it is a dither, which thin text does not survive) {% endcomment %}
-{% assign p = m.priority %}{% assign quiet = "" %}{% if m.read %}{% assign p = 0 %}{% assign quiet = " font--regular 4bit:text--gray-35" %}{% endif %}
+{% assign p = m.priority %}{% assign quiet = "" %}{% if m.read %}{% assign p = 0 %}{% assign quiet = " 4bit:text--gray-35" %}{% assign tcls = tcls | remove: " font--bold" | append: " font--regular" %}{% endif %}
 <div class="flex flex--row flex--top {{ gap | strip }} w--full"{% if m.read %} data-read="true"{% endif %}>
   {% render "icon": p:p, box:box %}
   {% comment %} time, repeat count and link mark. With topic names shown they share a line above the title with the topic chip, so
@@ -233,11 +256,12 @@ grey text only on 16-grey screens, where grey is a solid tone (elsewhere it is a
 {% template single %}
 {% capture tcls %}{% render "cls": what:"t", lvl:lvl, trmnl:trmnl %}{% endcapture %}{% capture mcls %}{% render "cls": what:"m", lvl:lvl, trmnl:trmnl %}{% endcapture %}
 {% capture box %}{% render "cls": what:"box", lvl:lvl, trmnl:trmnl %}{% endcapture %}{% capture gap %}{% render "cls": what:"gap", lvl:lvl, trmnl:trmnl %}{% endcapture %}
+{% capture dcls %}{% render "cls": what:"d", lvl:lvl, trmnl:trmnl %}{% endcapture %}
 {% assign ccls = "content--large lg:content--xxlarge" %}
-<div class="richtext richtext--left {{ gap | strip }} w--full h--full">
+<div class="richtext richtext--left {{ gap | strip }} w--full h--full" data-md-box="true">
   <div class="flex flex--row flex--center-y {{ gap | strip }} w--full">
     {% if m.priority != 3 and m.priority != blank %}{% render "icon": p:m.priority, box:box %}{% endif %}
-    <span class="{{ tcls | strip }}{% render "ink": p:m.priority %} grow" data-clamp="2">{{ m.title | escape }}</span>
+    <span class="{{ tcls | strip }}{% render "ink": p:m.priority %} grow" data-clamp="2" data-clamp-md-portrait="3" data-clamp-lg-portrait="3">{{ m.title | escape }}</span>
     <div class="flex flex--col flex--right shrink-0 gap--xsmall">
       <span class="{{ mcls | strip }}">{% render "when": m:m, trmnl:trmnl %}</span>
       {% if m.repeats > 1 %}<span class="{{ mcls | strip }} label--inverted">{{ m.repeats }}x</span>{% endif %}
@@ -246,7 +270,9 @@ grey text only on 16-grey screens, where grey is a solid tone (elsewhere it is a
   </div>
   {% if m.text != blank %}
   <div class="divider"></div>
-  <div class="content {{ ccls }} content--left gap text--left w--full" data-content-limiter="true">{% if m.markdown != blank %}{% render "body": m:m, rich:true %}{% else %}<p>{% render "body": m:m %}</p>{% endif %}</div>
+  {% comment %} alone, without the column of priority marks beside it, a list needs its own indent or its bullets hang outside {% endcomment %}
+  {% if m.markdown != blank %}{% capture mdb %}{% render "body": m:m, rich:true %}{% endcapture %}<div class="{{ dcls | strip }} text--left w--full" data-md-lines="1" data-md-lines-lg="1">{{ mdb | replace: "<ul>", '<ul class="pl--5">' | replace: "<ol>", '<ol class="pl--5">' }}</div>
+  {% else %}<div class="content {{ ccls }} content--left gap text--left w--full" data-content-limiter="true"><p>{% render "body": m:m %}</p></div>{% endif %}
   {% endif %}
 </div>
 {% endtemplate %}
@@ -301,6 +327,10 @@ measure anything {% endcomment %}
     {% else %}
       {% assign lines_lg = 1 %}{% if n > 3 %}{% assign cols = 2 %}{% assign cols_lg = 2 %}{% assign rl = 9 %}{% elsif n < 3 %}{% assign lines = 2 %}{% assign lines_lg = 2 %}{% endif %}
     {% endif %}
+    {% comment %} the Frame is lower than the X (720 against 780 at the same type): five or six rows in the full view take two columns {% endcomment %}
+    {% if view == 1 and n > 4 and trmnl.device.model == "frame" %}{% assign cols_lg = 2 %}{% endif %}
+    {% comment %} and half_horizontal, 1280 px wide, has the width for three columns: in two, a row did not fit under the second {% endcomment %}
+    {% if view == 2 and n > 4 and trmnl.device.model == "frame" %}{% assign cols_lg = 3 %}{% endif %}
     {% assign more = n | minus: 1 %}
     {% comment %} Featured: the first message with a picture, else the first with a link its sender set (ntfy click or a view
     action; link_source "text", a link that only occurs in the text, is no reason to give a message a third of the screen),
@@ -314,9 +344,9 @@ measure anything {% endcomment %}
     {% if fi >= 0 %}
       {% if first.image != blank %}
         {% comment %} at its own size, at most the space; on the Frame it fills the space, a phone picture is small on 2560 px {% endcomment %}
-        {% capture visual %}<img class="image image-dither image--contain w--full h--full" src="{{ first.image | escape }}" alt="">{% endcapture %}
+        {% capture visual %}<img class="image image-dither image--contain w--full h--full portrait:h--auto" src="{{ first.image | escape }}" alt="">{% endcapture %}
       {% else %}
-        {% capture visual %}<img class="image image--contain w--full h--full" src="data:image/svg+xml;base64,{{ first.link | qr_code: 11, "m" | base64_encode }}" alt="">{% endcapture %}
+        {% capture visual %}<img class="image image--contain w--full h--full portrait:h--auto" src="data:image/svg+xml;base64,{{ first.link | qr_code: 11, "m" | base64_encode }}" alt="">{% endcapture %}
       {% endif %}
       {% assign fl = 1 %}{% if view == 2 or view == 4 %}{% assign fl = 0 %}{% endif %}
       {% capture tcls %}{% render "cls": what:"t", lvl:fl, trmnl:trmnl %}{% endcapture %}{% capture dcls %}{% render "cls": what:"d", lvl:fl, trmnl:trmnl %}{% endcapture %}
@@ -339,23 +369,44 @@ measure anything {% endcomment %}
       {% comment %} half_vertical with a QR: the code beside its title and text, a third of the height, and the list gets the rest
       (under them the code took two thirds and left two rows) {% endcomment %}
       {% if view == 3 and first.image == blank %}{% assign fdir = "flex--row flex--top" %}{% assign ftext = "grow basis--0" %}{% assign fvis = "shrink-0 w--[40cqw] h--full" %}{% assign ftitle = 2 %}{% assign feat_lines = 3 %}{% assign feat = "w--full h--[34cqh] shrink-0" %}{% assign side = "w--full grow basis--0" %}{% endif %}
+      {% comment %} Portrait (a narrow, tall space): a picture gets a box about its own height and the list the rest, or a landscape
+      photo floated in a tall box with blank above and below; a QR code goes under its text at the full width (beside it, it was
+      13 mm on an OG). The list beside a featured message in half_vertical may give a title two lines {% endcomment %}
+      {% if view == 3 %}{% assign side_tlines = 2 %}{% endif %}
+      {% if view < 4 %}
+        {% assign ph = "38cqh" %}{% if view == 2 %}{% assign ph = "30cqh" %}{% elsif view == 3 %}{% assign ph = "22cqh" %}{% endif %}
+        {% if first.image != blank %}
+          {% assign feat = feat | append: " portrait:grow-0 portrait:basis--auto portrait:shrink-0" %}
+          {% assign fvis = fvis | append: " portrait:grow-0 portrait:basis--auto portrait:h--[" | append: ph | append: "]" %}
+          {% assign side = side | remove: "portrait:h--[34cqh] " | replace: "w--full h--[34cqh] ", "w--full landscape:h--[34cqh] " | append: " portrait:grow portrait:basis--0" %}
+        {% elsif view == 3 %}
+          {% assign fdir = "flex--row flex--top portrait:flex--col" %}{% assign ftext = "grow basis--0 portrait:grow-0 portrait:basis--auto portrait:w--full" %}
+          {% assign fvis = "shrink-0 w--[40cqw] h--full portrait:w--full portrait:h--auto portrait:grow portrait:basis--0" %}
+          {% assign feat = "w--full h--[34cqh] portrait:h--[45cqh] shrink-0" %}
+        {% endif %}
+      {% endif %}
       {% capture more_cls %}{% render "cls": what:"more", trmnl:trmnl %}{% endcapture %}
       {% assign has_md = false %}{% for m in data.messages %}{% if m.markdown != blank and forloop.index0 != fi %}{% assign has_md = true %}{% endif %}{% endfor %}
       {% if has_md %}{% render "rich_clamp" %}{% endif %}
       {% if n > 1 %}{% render "more_label": cls:more_cls %}{% endif %}
-      <div class="flex {{ dir }} {{ gap | strip }} w--full h--full">
+      <div class="flex portrait:flex landscape:flex {{ dir }} {{ gap | strip }} w--full h--full">
         {% comment %} the featured message as one block: its title, its text, its picture or QR code {% endcomment %}
-        <div class="flex {{ fdir }} gap--small {{ feat }}" data-featured="true">
+        <div class="flex landscape:flex portrait:flex {{ fdir }} gap--small {{ feat }}" data-featured="true">
           <div class="flex flex--col gap--small {{ ftext }}">
             <div class="flex flex--row flex--center-y gap--small w--full">
               {% if first.priority != 3 and first.priority != blank %}{% render "icon": p:first.priority, box:box %}{% endif %}
-              <span class="{{ tcls | strip }}{% render "ink": p:first.priority %} grow" data-clamp="{{ ftitle }}">{{ first.title | escape }}</span>
-              <span class="{{ mcls | strip }} shrink-0">{% render "when": m:first, trmnl:trmnl %}</span>
-              {% if first.repeats > 1 %}<span class="{{ mcls | strip }} label--inverted shrink-0">{{ first.repeats }}x</span>{% endif %}
+              <span class="{{ tcls | strip }}{% render "ink": p:first.priority %} grow" data-clamp="{{ ftitle }}" data-clamp-md-portrait="{{ ftitle | plus: 1 }}" data-clamp-lg-portrait="{{ ftitle | plus: 1 }}">{{ first.title | escape }}</span>
+              <div class="flex flex--col flex--right shrink-0 gap--xsmall">
+                <span class="{{ mcls | strip }}">{% render "when": m:first, trmnl:trmnl %}</span>
+                {% if first.repeats > 1 %}<span class="{{ mcls | strip }} label--inverted">{{ first.repeats }}x</span>{% endif %}
+                {% if view == 4 and more > 0 %}<span class="{{ mcls | strip }} label--outline">+{{ more }} more</span>{% endif %}
+              </div>
             </div>
-            {% if first.text != blank and view != 4 %}<div class="{{ dcls | strip }} text--left w--full" data-clamp="{{ feat_lines }}">{{ first.text | escape | newline_to_br | strip_newlines }}</div>{% endif %}
+            {% if first.text != blank %}<div class="{{ dcls | strip }} text--left w--full{% if view == 4 %} landscape:hidden{% endif %}" data-clamp="{{ feat_lines }}">{{ first.text | escape | newline_to_br | strip_newlines }}</div>{% endif %}
           </div>
-          <div class="flex flex--center {{ fvis }}">{{ visual }}</div>
+          {% comment %} in portrait the picture or code sits right under its text (centred, blank was left above it), at its own
+          height: the grid row caps it at the box ({% raw %}.grid .row img{max-height: 100%}{% endraw %}) {% endcomment %}
+          <div class="flex flex--center {{ fvis }}"><div class="grid h--full"><div class="row flex flex--center portrait:flex portrait:flex--top w--full h--full">{{ visual }}</div></div></div>
         </div>
         {% if view != 4 and n > 1 %}
         {% if view == 3 %}<div class="divider"></div>{% else %}<div class="divider--v portrait:hidden"></div><div class="divider landscape:hidden"></div>{% endif %}
@@ -368,13 +419,14 @@ measure anything {% endcomment %}
         {% endif %}
       </div>
     {% elsif n == 1 or view == 4 %}
+      {% if data.messages[0].markdown != blank %}{% render "rich_clamp" %}{% endif %}
       {% render "single": m:data.messages[0], trmnl:trmnl, more:more, lvl:lvl %}
     {% else %}
     {% assign has_md = false %}{% for m in data.messages %}{% if m.markdown != blank %}{% assign has_md = true %}{% endif %}{% endfor %}
     {% if has_md %}{% render "rich_clamp" %}{% endif %}
     {% capture more_cls %}{% render "cls": what:"more", trmnl:trmnl %}{% endcapture %}
     {% render "more_label": cls:more_cls %}
-    <div class="columns w--full" data-overflow-max-cols="{{ cols }}" data-overflow-max-cols-lg="{{ cols_lg }}" data-overflow-max-cols-portrait="1" data-overflow-max-cols-lg-portrait="1" data-overflow-counter="true">
+    <div class="columns w--full" data-md-box="true" data-overflow-max-cols="{{ cols }}" data-overflow-max-cols-lg="{{ cols_lg }}" data-overflow-max-cols-portrait="1" data-overflow-max-cols-lg-portrait="1" data-overflow-counter="true">
       <div class="column">
         {% for m in data.messages %}
           {% render "item": m:m, trmnl:trmnl, data:data, lvl:rl, lines:lines, lines_lg:lines_lg, last:forloop.last %}
@@ -389,7 +441,9 @@ measure anything {% endcomment %}
 {% template title_bar %}
 {%- capture logo -%}<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 2 52 48"><path fill="#000" d="M58.849 86.79c-3.62 0-6.72 2.848-6.72 6.47v.002l.035 30.273-.91 6.708 12.362-3.284h30.729c3.62 0 6.72-2.852 6.72-6.473V93.26c0-3.62-3.099-6.469-6.717-6.469h-.003zm0 4.566h35.499c1.272 0 2.151.927 2.151 1.903v27.227c0 .977-.88 1.924-2.154 1.903h-31.4l-6.28 1.898.065-.37-.035-30.658c0-.977.88-1.903 2.154-1.903z" transform="translate(-51.147 -81.516)"/><g fill="#000"><path fill="#000" d="M62.57 116.77v-1.312l3.28-1.459q.159-.068.306-.102.158-.045.283-.068l.271-.022v-.09q-.136-.012-.271-.046-.125-.023-.283-.057-.147-.045-.306-.113l-3.28-1.459v-1.323l5.068 2.319v1.413z" transform="matrix(2.1689 0 0 2.57844 -124.28 -268.742)"/><path fill="#000" d="M62.309 110.31v1.903l3.437 1.53.022.007-.022.008-3.437 1.53v1.892l.37-.17 5.221-2.39v-1.75zm.525.817 4.541 2.08v1.076l-4.541 2.078v-.732l3.12-1.389.003-.002a1.56 1.56 0 0 1 .258-.086h.006l.008-.002c.094-.027.176-.047.246-.06l.498-.041v-.574l-.24-.02a1.411 1.411 0 0 1-.231-.04l-.008-.001-.008-.002a9.077 9.077 0 0 1-.263-.053 2.781 2.781 0 0 1-.266-.097l-.004-.002-3.119-1.39z" transform="matrix(2.1689 0 0 2.57844 -124.28 -268.742)"/></g><g fill="#000"><path fill="#000" d="M69.171 117.754h5.43v1.278h-5.43Z" transform="matrix(2.16247 0 0 2.48294 -122.76 -261.211)"/><path fill="#000" d="M68.908 117.492v1.802h5.955v-1.802zm.526.524h4.904v.754h-4.904z" transform="matrix(2.16247 0 0 2.48294 -122.76 -261.211)"/></g></svg>{%- endcapture -%}
 <div class="title_bar">
-  <img class="image" src="data:image/svg+xml;base64,{{ logo | base64_encode }}" alt="">
+  {% comment %} the logo in the ink of the screen: black, white in dark mode (the Framework's image--adaptive recolouring left it blank) {% endcomment %}
+  <img class="image dark:hidden" src="data:image/svg+xml;base64,{{ logo | base64_encode }}" alt="">
+  <img class="image hidden dark:block" src="data:image/svg+xml;base64,{{ logo | replace: "#000", "#fff" | base64_encode }}" alt="">
   <span class="title">{{ trmnl.plugin_settings.instance_name | default: "ntfy" | escape }}</span>
   <span class="instance">{% if data.show_topics %}{{ data.topics | join: ", " | escape }}{% endif %}{% if data.stale_reason != blank %} (offline){% endif %}</span>
 </div>

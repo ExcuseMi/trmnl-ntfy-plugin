@@ -213,6 +213,31 @@ RSpec.describe 'ntfy' do
     end
   end
 
+  it 'gives a Markdown message the room that is left, and bullets inside a single message' do
+    short = note('Deploy', 'x', markdown: "**web-01** is live\n\n" + (1..7).map { |i| "- check #{i} passed" }.join("\n") + "\n\nSee the [dashboard](https://x.example).")
+    %w[full half_vertical].each do |view|
+      screen = render_ntfy(view, ntfy([short, MANY[2]]))
+      expect(screen).to have_text('check 7 passed'), view
+      expect(screen).to have_text('See the dashboard'), view
+      expect(screen).to have_no_overflow
+    end
+    screen = render_ntfy('quadrant', ntfy([short, MANY[2]]))
+    expect(screen).to have_css('ul.pl--5 li', minimum: 1)
+    expect(screen).to have_text('+1 more')
+  end
+
+  it 'counts the other messages in a quadrant with a picture' do
+    screen = render_ntfy('quadrant', ntfy([note('Front door', 'Motion').merge(image: PHOTO_URI), *MANY.first(3)]))
+    expect(screen).to have_text('+3 more')
+  end
+
+  it 'shows all six rows of the full view on the Frame, in two columns' do
+    screen = render_ntfy('full', ntfy(MANY.first(6)), device: 'frame', palette: 'color-6a')
+    expect(screen.all('[data-row-title]').size).to eq(6)
+    expect(screen).to have_no_text('more')
+    expect(screen).to have_no_overflow
+  end
+
   it 'keeps the line breaks of one message' do
     screen = render_ntfy('full', ntfy([STATS]))
     expect(screen).to have_css('br')

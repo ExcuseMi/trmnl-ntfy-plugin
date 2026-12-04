@@ -21,9 +21,9 @@ const CASES = {
   many: ok(MANY, { show_topics: true, topics: ['alerts', 'backups', 'home'], topic_count: 3, total: 14 }),
   few: ok([STATS, m('Backup finished', 'Nightly backup took 42 minutes.', 3)]),
   one: ok([STATS]),
-  markdown: ok([m('Deploy finished', 'Deploy finished', 4, 4, 'alerts', '**web-01** is live on `v2.3.1`\n\n- 14 tests passed\n- 2 warnings <b>raw</b>\n- *cache* warmed in 3 s\n- **db** migrations: none\n- CDN purge done\n- smoke test ok\n\nSee the [dashboard](https://x.example).'), MANY[2]]),
+  markdown: ok([m('Deploy finished', 'Deploy finished', 4, 4, 'alerts', '**web-01** is live on `v2.3.1`\n\n- 14 tests passed\n- 2 warnings\n- *cache* warmed in 3 s\n- **db** migrations: none\n- CDN purge done\n- smoke test ok\n\nSee the [dashboard](https://x.example).'), MANY[2]]),
   long: ok([m('A very long title that keeps going and going beyond what fits on one line of the screen', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(10), 5, 5), ...MANY.slice(2, 5)]),
-  image: ok([{ ...m('Front door', 'Motion at the front door.', 2, 4), image: 'data:image/jpeg;base64,' + readFileSync(`${REPO}assets/test-photo.jpg`).toString('base64') }, ...MANY.slice(2, 5)], { total: 9 }),
+  image: ok([{ ...m('Front door', 'Motion at the front door.', 2, 4), image: 'data:image/jpeg;base64,' + readFileSync(process.env.PHOTO || `${REPO}assets/test-photo.jpg`).toString('base64') }, ...MANY.slice(2, 5)], { total: 9 }),
   qr: ok([{ ...m('Guest Wi-Fi', 'Scan to join the guest network. The code changes every Monday.', 2), link: 'WIFI:T:WPA;S:guest;P:example-pass;;' }, ...MANY.slice(2, 5)], { total: 9 }),
   edge: JSON.parse(execFileSync('node', [`${REPO}scripts/fixture-data.mjs`, '20'], { encoding: 'utf8' })),
   edgeimage: (() => { const d = JSON.parse(execFileSync('node', [`${REPO}scripts/fixture-data.mjs`, '20'], { encoding: 'utf8' })); d.data.messages = d.data.messages.filter((x) => x.image).concat(d.data.messages.filter((x) => !x.image)); return d; })(),
@@ -31,7 +31,7 @@ const CASES = {
   linklater: ok([MANY[0], MANY[1], { ...m('Status page', 'Scan for the details of the outage.', 12), link: 'https://example.com/status?id=42' }, ...MANY.slice(2)], { total: 7 }),
   // 12 messages with a featured QR code (a link the sender set) and with a featured picture: the list beside or under it
   qrtwelve: ok([{ ...m('Guest Wi-Fi', 'Scan to join the guest network. The code changes every Monday.', 2), link: 'WIFI:T:WPA;S:guest;P:example-pass;;' }, ...MANY, ...MANY.slice(1).map((x, i) => ({ ...x, id: x.id + 'b', title: x.title + ' again', priority: 3, pinned: false, sent_at: at(300 + i * 45) }))], { total: 12 }),
-  imagelong: ok([{ ...m('Front door', 'Motion at the front door.', 2, 4), image: 'data:image/jpeg;base64,' + readFileSync(`${REPO}assets/test-photo.jpg`).toString('base64') }, m('Nightly backup of the media volume finished', 'Took 42 minutes, 3 files skipped.', 3), m('Washing machine in the basement is done', 'Program Cotton 40 finished.', 64), m('Certificate for the home server renewed', 'Valid until March 2, 2027.', 200), m('Garage door left open for ten minutes', '', 18)], { total: 5 }),
+  imagelong: ok([{ ...m('Front door', 'Motion at the front door.', 2, 4), image: 'data:image/jpeg;base64,' + readFileSync(process.env.PHOTO || `${REPO}assets/test-photo.jpg`).toString('base64') }, m('Nightly backup of the media volume finished', 'Took 42 minutes, 3 files skipped.', 3), m('Washing machine in the basement is done', 'Program Cotton 40 finished.', 64), m('Certificate for the home server renewed', 'Valid until March 2, 2027.', 200), m('Garage door left open for ten minutes', '', 18)], { total: 5 }),
   empty: ok([]),
   error: { data: { success: false, state: 'error', code: 'AUTH_FAILED', error: 'Auth Failed', message: 'Access denied. Check the access token and the topic permissions.' } },
 };
@@ -49,7 +49,7 @@ for (const [c, data] of Object.entries(CASES)) {
     const dir = `${tmpdir()}/tp-ntfy-render-${process.pid}`;
     rmSync(dir, { recursive: true, force: true }); mkdirSync(dir + '/src', { recursive: true });
     cpSync(REPO + 'plugin/src', dir + '/src', { recursive: true });
-    const st = readFileSync(dir + '/src/settings.yml', 'utf8').replace(/^static_data: .*$/m, `static_data: ${JSON.stringify(JSON.stringify(data))}`);
+    const st = readFileSync(dir + '/src/settings.yml', 'utf8').replace(/^dark_mode: .*$/m, process.env.DARK ? "dark_mode: 'yes'" : '$&').replace(/^static_data: .*$/m, `static_data: ${JSON.stringify(JSON.stringify(data))}`);
     writeFileSync(dir + '/src/settings.yml', st);
     // the mock data replaces what the serverless code would return
     writeFileSync(dir + '/src/transform.js', `async function run(input) {\n  return ${JSON.stringify(data)};\n}\n`);
