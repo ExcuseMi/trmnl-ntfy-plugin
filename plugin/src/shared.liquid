@@ -402,7 +402,7 @@ measure anything {% endcomment %}
                 {% if view == 4 and more > 0 %}<span class="{{ mcls | strip }} label--outline">+{{ more }} more</span>{% endif %}
               </div>
             </div>
-            {% if first.text != blank %}<div class="{{ dcls | strip }} text--left w--full{% if view == 4 %} landscape:hidden lg:landscape:block{% endif %}" data-clamp="{{ feat_lines }}">{{ first.text | escape | newline_to_br | strip_newlines }}</div>{% endif %}
+            {% if first.text != blank %}<div class="{{ dcls | strip }} text--left w--full{% if view == 4 %} landscape:hidden lg:landscape:block{% endif %}" data-clamp="{{ feat_lines }}"{% if view == 2 %} data-clamp-lg="3"{% endif %}>{{ first.text | escape | newline_to_br | strip_newlines }}</div>{% endif %}
           </div>
           {% comment %} in portrait the picture or code sits right under its text (centred, blank was left above it), at its own
           height: the grid row caps it at the box ({% raw %}.grid .row img{max-height: 100%}{% endraw %}) {% endcomment %}
