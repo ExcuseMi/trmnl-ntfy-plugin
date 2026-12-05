@@ -395,14 +395,14 @@ measure anything {% endcomment %}
           <div class="flex flex--col gap--small {{ ftext }}">
             <div class="flex flex--row flex--center-y gap--small w--full">
               {% if first.priority != 3 and first.priority != blank %}{% render "icon": p:first.priority, box:box %}{% endif %}
-              <span class="{{ tcls | strip }}{% render "ink": p:first.priority %} grow" data-clamp="{{ ftitle }}" data-clamp-md-portrait="{{ ftitle | plus: 1 }}" data-clamp-lg-portrait="{{ ftitle | plus: 1 }}">{{ first.title | escape }}</span>
+              <span class="{{ tcls | strip }}{% render "ink": p:first.priority %} grow" data-clamp="{{ ftitle }}"{% if view == 1 %} data-clamp-lg="3"{% endif %} data-clamp-md-portrait="{{ ftitle | plus: 1 }}" data-clamp-lg-portrait="{{ ftitle | plus: 1 }}">{{ first.title | escape }}</span>
               <div class="flex flex--col flex--right shrink-0 gap--xsmall">
                 <span class="{{ mcls | strip }}">{% render "when": m:first, trmnl:trmnl %}</span>
                 {% if first.repeats > 1 %}<span class="{{ mcls | strip }} label--inverted">{{ first.repeats }}x</span>{% endif %}
                 {% if view == 4 and more > 0 %}<span class="{{ mcls | strip }} label--outline">+{{ more }} more</span>{% endif %}
               </div>
             </div>
-            {% if first.text != blank %}<div class="{{ dcls | strip }} text--left w--full{% if view == 4 %} landscape:hidden{% endif %}" data-clamp="{{ feat_lines }}">{{ first.text | escape | newline_to_br | strip_newlines }}</div>{% endif %}
+            {% if first.text != blank %}<div class="{{ dcls | strip }} text--left w--full{% if view == 4 %} landscape:hidden lg:landscape:block{% endif %}" data-clamp="{{ feat_lines }}">{{ first.text | escape | newline_to_br | strip_newlines }}</div>{% endif %}
           </div>
           {% comment %} in portrait the picture or code sits right under its text (centred, blank was left above it), at its own
           height: the grid row caps it at the box ({% raw %}.grid .row img{max-height: 100%}{% endraw %}) {% endcomment %}
